@@ -163,6 +163,15 @@ details.rv .body{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px
 .proof a{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
 .proofadd{display:grid;grid-template-columns:1fr 1fr auto;gap:6px}
 @media (max-width:480px){.proofadd{grid-template-columns:1fr}}
+.ob .box2{max-width:460px;gap:16px}
+.ob .step{display:flex;flex-direction:column;gap:10px;min-height:250px}
+.ob .kick{font-size:.82rem;font-weight:600;color:var(--accent)}
+.ob h2{font-size:1.35rem}
+.ob ul{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:6px}
+.ob .ex{background:var(--bg);border-radius:10px;padding:10px 12px;font-size:.88rem;color:var(--muted)}
+.ob .dots{display:flex;gap:6px;justify-content:center;direction:rtl}
+.ob .dots i{width:7px;height:7px;border-radius:50%;background:var(--h0)}.ob .dots i.on{background:var(--accent);width:20px;border-radius:4px}
+.ob .nav2{display:flex;justify-content:space-between;align-items:center;gap:8px}
 @media (max-width:760px){
   .grid2{grid-template-columns:1fr}
   .stats{grid-template-columns:repeat(2,1fr)}
@@ -309,6 +318,7 @@ details.rv .body{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px
     </div>
     <div class="actions">
       <button class="btn primary" id="saveSetup">حفظ الإعداد</button>
+      <button class="btn" id="obOpen">دليل الاستخدام</button>
       <button class="btn" id="exportBtn">تصدير نسخة احتياطية</button>
       <label class="btn" for="importFile" style="cursor:pointer">استيراد</label><input type="file" id="importFile" accept="application/json,.json" hidden>
       <button class="btn danger" id="resetAll">مسح كل البيانات</button>
@@ -316,6 +326,12 @@ details.rv .body{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px
     </div>
   </section>
 </div>
+<div class="modal ob" id="obModal" hidden role="dialog" aria-modal="true" aria-labelledby="obTitle"><div class="box2">
+  <div style="display:flex;justify-content:space-between;align-items:center"><span class="label">دليل الاستخدام</span><button class="linkbtn" id="obSkip">تخطّي</button></div>
+  <div class="step" id="obStep"></div>
+  <div class="dots" id="obDots"></div>
+  <div class="nav2"><button class="btn" id="obPrev">السابق</button><button class="btn primary" id="obNext">التالي</button></div>
+</div></div>
 <div class="modal" id="storyModal" hidden><div class="box2"><div style="display:flex;justify-content:space-between;align-items:center"><h2>بطاقة الستوري</h2><button class="iconbtn" id="storyClose" aria-label="إغلاق">×</button></div><img id="storyImg" alt="بطاقة التقدم"><div class="actions"><button class="btn primary" id="storyShare">مشاركة أو حفظ</button></div><div class="label">على الجوال: اضغط "مشاركة" واختر إنستغرام أو "حفظ الصورة".</div></div></div>
 
 <script src="vendor/firebase-app-compat.js"></script>
@@ -406,7 +422,7 @@ function renderAccount(){
 }
 
 async function init(){
-  localLoad();sel=Math.min(Math.max(curDay(),1),90);render();localSave();
+  localLoad();sel=Math.min(Math.max(curDay(),1),90);render();localSave();obMaybe();
   if(FBCFG){
     try{
       firebase.initializeApp(FBCFG);auth=firebase.auth();fs=firebase.firestore();
@@ -558,6 +574,25 @@ function renderInsights(){
   }
   $('#insTxt').innerHTML=out.map(x=>`<p class="insight">${x}</p>`).join('');
 }
+/* ---------- onboarding ---------- */
+const OB=[
+ ['أهلاً بك','خطة 90 يوم',`<p style="margin:0">أداة بسيطة تبني فيها مهاراتك وعاداتك خلال 90 يوم، مقسومة على 3 مراحل:</p><ul><li><b>التأسيس</b> (1–30): تثبّت العادات وتتعلم الأساسيات</li><li><b>البناء</b> (31–60): ترفع الشدة وتشتغل على مشاريع</li><li><b>الإطلاق</b> (61–90): تنتج شي ينشاف</li></ul><p class="muted" style="margin:0">خذ دقيقة وتعرّف على طريقة الاستخدام.</p>`],
+ ['أول مرة','اضبط خطتك',`<p style="margin:0">من تبويب <b>الإعداد</b>:</p><ul><li><b>تاريخ البداية:</b> يفضّل يكون يوم اثنين</li><li><b>مهارة أو مهارتين</b> بالكثير، ولكل وحدة دقائق يومية</li><li><b>هدف كل مرحلة</b> والدليل الملموس اللي بتسلّمه في آخرها</li></ul><div class="ex">مثال: هندسة الصوت 60 د يومياً. والدليل في التأسيس: ميكس أغنية كاملة.</div>`],
+ ['العادات','عادات تبنيها',`<p style="margin:0">من 3 إلى 5 عادات تبي تسويها كل يوم. ولكل عادة تكتب <b>نسخة دنيا</b> صغيرة لدرجة إنك تقدر تسويها حتى في أسوأ يوم.</p><div class="ex">قراءة ← صفحتين · رياضة ← 10 دقايق مشي · نوم بدري ← في السرير 11:45</div><p class="muted" style="margin:0">النسخة الدنيا تحسب يوم كامل. المهم إنك ما تكسر السلسلة.</p>`],
+ ['العادات','عادات تتخلص منها',`<p style="margin:0">حتى 3 عادات تبي تتركها، ولكل وحدة <b>بديل</b> تسويه لما تجيك الرغبة.</p><div class="ex">سكرول بعد 12 ← الجوال برا الغرفة</div><p style="margin:0">كل يوم تأشّرها <b>إذا ما سويتها</b>، وبيطلع لك عدّاد "X يوم بدونها". ابدأ بوحدة أو اثنتين بس.</p>`],
+ ['كل يوم','دقيقتين قبل النوم',`<p style="margin:0">من تبويب <b>اليوم</b>، الساعة 10 بالليل مثلاً:</p><ul><li>أشّر العادات اللي سويتها والسيئة اللي تجنبتها</li><li>سجّل دقائق كل مهارة، والأزرار <b>+15</b> و<b>+30</b> أسرع</li><li>اختر طاقتك من 1 لـ 5، واكتب سطر: وش تعلمت اليوم؟</li><li>أنتجت شي؟ أضفه في <b>الأدلة</b> مع رابطه</li></ul>`],
+ ['القاعدة الذهبية','لا تفوّت يومين ورا بعض',`<p style="margin:0">بتفوّت أيام، وهذا طبيعي. بس لا تخلي اليوم الفايت يصير يومين.</p><p style="margin:0">لو فاتك يوم، التطبيق بينبهك، وسوّ وقتها النسخة الدنيا من كل عادة بس.</p><p class="muted" style="margin:0">شريط الـ 90 يوم يوريك التزامك بالألوان: كل ما كان المربع أغمق كان يومك أقوى.</p>`],
+ ['كل أسبوع','مراجعة 15 دقيقة',`<ul><li>افتح <b>التحليل</b>: أضعف عادة عندك، وأحسن أيامك، وعلاقة طاقتك بالتزامك</li><li>من <b>المراجعات</b> جاوب ثلاث أسئلة: وش نفع؟ وش ما نفع؟ وش التعديل؟</li><li>طلّع تعديل <b>واحد</b> بس للأسبوع الجاي</li></ul><div class="ex">مثال: الخميس دايم أضعف يوم، فبخلي فيه النسخة الدنيا بس.</div>`],
+ ['كل 30 يوم','مراجعة المرحلة',`<ul><li>سلّمت الدليل اللي حددته للمرحلة؟</li><li>قارن أول شي أنتجته بآخر شي، وشوف الفرق</li><li>كل أدلتك تتجمع في <b>البورتفوليو</b> داخل المراجعات</li><li>شارك <b>بطاقة الستوري</b> عشان توثّق رحلتك</li></ul>`],
+ ['جاهز','خطوات قبل ما تبدأ',`<ul><li><b>سجّل دخول</b> بحساب Google عشان بياناتك تتزامن بين أجهزتك</li><li>ثبّت التطبيق على الجوال واللابتوب</li><li>من الإعداد اضغط <b>"أضف التذكير لتقويمي"</b></li></ul><p class="muted" style="margin:0">ترجع لهذا الدليل متى ما بغيت من زر "دليل الاستخدام" في الإعداد.</p>`]
+];
+let obI=0;const OBKEY='plan90-onboarded';
+function obRender(){const [k,t,h]=OB[obI];$('#obStep').innerHTML=`<span class="kick">${obI+1} / ${OB.length} · ${k}</span><h2 id="obTitle">${t}</h2>${h}`;
+  $('#obDots').innerHTML=OB.map((_,i)=>`<i class="${i===obI?'on':''}"></i>`).join('');
+  $('#obPrev').style.visibility=obI?'visible':'hidden';$('#obNext').textContent=obI===OB.length-1?'ابدأ الإعداد':'التالي';}
+function obOpen(){obI=0;obRender();$('#obModal').hidden=false;$('#obNext').focus()}
+function obClose(toSetup){$('#obModal').hidden=true;try{localStorage.setItem(OBKEY,'1')}catch(e){}if(toSetup){view='setup';render()}}
+function obMaybe(){let seen=null;try{seen=localStorage.getItem(OBKEY)}catch(e){}const fresh=cfg.blank&&!Object.keys(days).length;if(!seen&&fresh)obOpen();else if(!seen){try{localStorage.setItem(OBKEY,'1')}catch(e){}}}
 /* ---------- story card ---------- */
 let storyBlob=null;
 async function makeStory(){
@@ -613,6 +648,10 @@ document.addEventListener('click',e=>{
   if(t.id==='prev'){sel--;render();return}
   if(t.id==='next'){sel++;render();return}
   if(t.dataset.day){sel=+t.dataset.day;render();$('#v-today .panel').scrollIntoView({behavior:'smooth',block:'start'});return}
+  if(t.id==='obNext'){if(obI<OB.length-1){obI++;obRender()}else obClose(true);return}
+  if(t.id==='obPrev'){if(obI>0){obI--;obRender()}return}
+  if(t.id==='obSkip'){obClose(false);return}
+  if(t.id==='obOpen'){obOpen();return}
   if(t.id==='pfAdd'){addProof();return}
   if(t.dataset.rmp){reviews.proofs={items:proofs().filter(x=>x.id!==t.dataset.rmp)};saveReview('proofs');render();return}
   if(t.id==='storyBtn'){openStory();return}
@@ -657,6 +696,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.hi)draft.habits[+t.dataset.hi][t.dataset.hf]=t.value;
   if(t.dataset.pi)draft.phases[+t.dataset.pi][t.dataset.pf]=t.value;
 });
+document.addEventListener('keydown',e=>{if(!$('#obModal').hidden){if(e.key==='Escape')obClose(false);return}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='pfT'||e.target.id==='pfU')){e.preventDefault();addProof()}});
 document.addEventListener('change',e=>{if(e.target.dataset.m)render();if(e.target.id==='importFile'&&e.target.files[0]){importData(e.target.files[0]);e.target.value=''}});
 init();
